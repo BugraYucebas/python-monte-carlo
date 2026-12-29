@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RiskPaths (short version) – Group 11 – Draft report</title>
+<style>
+  @page { size: A4; margin: 17mm 18mm 16mm 18mm; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 10pt; line-height: 1.42; color: #191919; }
+  h1 { font-size: 16pt; margin: 0 0 6pt; break-after: avoid; }
+  h2 { font-size: 13.5pt; margin: 18pt 0 6pt; border-bottom: 1px solid #c2c2c2; padding-bottom: 2pt; break-after: avoid; }
+  h3 { font-size: 11pt; margin: 12pt 0 4pt; break-after: avoid; }
+  p { margin: 0 0 7pt; text-align: justify; }
+  ul, ol { margin: 0 0 7pt; padding-left: 18pt; }
+  li { margin-bottom: 2pt; }
+  code { font-family: Consolas, "Courier New", monospace; font-size: 9.5pt; background: #f3f3f3; padding: 0 2px; }
+  pre { font-family: Consolas, "Courier New", monospace; font-size: 8.8pt; background: #f6f6f6; border: 1px solid #e7e7e7; padding: 6pt 8pt; margin: 4pt 0 8pt; white-space: pre-wrap; break-inside: avoid; }
+  table { border-collapse: collapse; width: 100%; margin: 4pt 0 4pt; font-size: 9.3pt; break-inside: avoid; }
+  th, td { border-bottom: 1px solid #e7e7e7; padding: 3pt 5pt; text-align: left; vertical-align: top; }
+  th { border-bottom: 1.5px solid #666; font-weight: 600; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  .caption { font-size: 9pt; color: #444; margin: 2pt 0 12pt; text-align: left; }
+  figure { margin: 8pt 0 4pt; break-inside: avoid; }
+  figure img { width: 100%; display: block; }
+  .tablewrap { break-inside: avoid; margin-bottom: 6pt; }
+  .title-page { padding-top: 10mm; margin-bottom: 8mm; }
+  .title-page h1 { font-size: 26pt; margin-bottom: 4pt; }
+  .title-page .sub { font-size: 14pt; color: #444; margin-bottom: 22pt; }
+  .title-page .meta { font-size: 11pt; line-height: 1.8; }
+  .draft { display: inline-block; border: 1.5px solid #666; color: #444; font-size: 9pt; letter-spacing: 1px; padding: 1pt 6pt; margin-bottom: 14pt; }
+  .toc { break-after: page; border-top: 1px solid #c2c2c2; padding-top: 8pt; }
+  .toc > ol { list-style: none; padding-left: 0; columns: 2; column-gap: 24pt; }
+  .toc > ol > li { break-inside: avoid; }
+  .toc ol ol { list-style: none; padding-left: 18pt; font-size: 10pt; color: #333; }
+  .toc li { margin: 3pt 0; }
+  .note { font-size: 9.5pt; color: #444; }
+</style>
+</head>
+<body>
+
+<section class="title-page">
+  <div class="draft">DRAFT</div>
+  <h1>RiskPaths — short version</h1>
+  <div class="sub">A compact Monte Carlo simulator of portfolio risk<br>Value at Risk, Expected Shortfall and model comparison in three Python files</div>
+  <div class="meta">
+    <strong>Group 11</strong><br>
+    Louis-Charles Mincheneau · Marco Norito Sala · Buğra Yücebas<br><br>
+    Introduction to Python, M1 — Project report (draft)<br>
+    December 2026
+  </div>
+</section>
+
+<section class="toc">
+  <h2>Contents</h2>
+  <ol>
+    <li>1. Introduction
+      <ol><li>1.1 Context and motivation</li><li>1.2 Problem statement and objectives</li></ol></li>
+    <li>2. Informal specifications
+      <ol><li>2.1 Scope, constraints and assumptions</li><li>2.2 Main functionalities and expected outputs</li></ol></li>
+    <li>3. Development plan
+      <ol><li>3.1 Steps and milestones</li><li>3.2 Rationale for the order of implementation</li></ol></li>
+    <li>4. Design and implementation
+      <ol><li>4.1 Architecture overview</li><li>4.2 Modules and responsibilities</li><li>4.3 Key data structures</li><li>4.4 Key algorithms</li><li>4.5 Robustness, configuration and logging</li><li>4.6 Why functions rather than classes</li></ol></li>
+    <li>5. User guide
+      <ol><li>5.1 Installation and execution</li><li>5.2 Command-line options and configuration</li><li>5.3 Example inputs and outputs</li></ol></li>
+    <li>6. Evaluation and discussion
+      <ol><li>6.1 Level of completion</li><li>6.2 Verification</li><li>6.3 Results: GBM versus bootstrap</li><li>6.4 Convergence and run time</li><li>6.5 Difficulties encountered</li><li>6.6 Limitations and possible extensions</li></ol></li>
+    <li>7. Conclusion</li>
+    <li>References</li>
+  </ol>
+  <p class="note" style="margin-top:20pt">Code is not reproduced in this report. Where a detail matters, the text names the function that implements it (for example <code>simulate_gbm()</code>), whose docstring and comments explain it in the source files. This short version condenses the group's full RiskPaths project (three stages <code>v0/</code>, <code>v1/</code>, <code>v2/</code>, thirteen modules); Section 6.1 compares the two.</p>
+</section>
+
+<h2>1. Introduction</h2>
+
+<h3>1.1 Context and motivation</h3>
+<p>Investors usually judge a portfolio by its past performance: average return, past volatility, last year's result. Risk management asks a forward-looking question instead: <em>over the next months, what range of outcomes can this portfolio face, and how bad can the bad cases be?</em> Averages hide exactly the part of the distribution that matters, the left tail. Risk managers therefore summarise the tail with the <strong>Value at Risk (VaR)</strong>, the loss that is not exceeded with a given confidence, and the <strong>Conditional VaR (CVaR, or Expected Shortfall)</strong>, the average loss in the scenarios beyond the VaR [3, 4].</p>
+<p>For one normally distributed return these quantities have closed formulas, but a portfolio of several correlated assets compounded over many days, possibly with non-normal returns, quickly makes the formulas impractical. <strong>Monte Carlo simulation</strong> answers the question in a general way: simulate thousands of possible future price paths, value the portfolio along each of them, and read the risk measures directly from the simulated distribution [2]. The topic combines data handling (pandas), numerical simulation (NumPy), statistics and visualisation (matplotlib), and its results can be checked against known formulas.</p>
+
+<h3>1.2 Problem statement and objectives</h3>
+<p>Given historical daily prices of a few assets, portfolio weights, an initial investment and a horizon, the program must estimate the distribution of the portfolio value at the horizon and report its risk. The short version of RiskPaths must:</p>
+<ol>
+  <li>load and validate historical prices and estimate each asset's drift, volatility and the covariance between assets;</li>
+  <li>simulate thousands of future price paths with two models: correlated <em>geometric Brownian motion</em> (GBM) and a <em>historical bootstrap</em> that makes no normality assumption;</li>
+  <li>turn asset paths into portfolio values and compute VaR and CVaR at configurable confidence levels, the probability of a loss, the probability of ending above a target and of touching it, and the mean maximum drawdown;</li>
+  <li>print the results as a table, save them as a CSV file and draw one figure with a fan chart and the distributions of final values;</li>
+  <li>do all of this in as little code as possible: three Python files and under 200 lines of code, while keeping a configuration file, a command-line interface, logging, input validation and documented code.</li>
+</ol>
+<p>The last objective is what distinguishes this version from the full project. The full RiskPaths shows how the program was built in three stages and adds a model hierarchy, a test suite, benchmarks and more figures; the short version asks how much of that functionality survives when the code is reduced to its essentials.</p>
+
+<h2>2. Informal specifications</h2>
+
+<h3>2.1 Scope, constraints and assumptions</h3>
+<ul>
+  <li><strong>Input data.</strong> A CSV file with dates in the first column and one column of daily closing prices per asset. Prices must be numeric and strictly positive, and at least 30 dates are required (configurable). The program ships with one synthetic file of three assets over 2023–2025 (783 trading days), generated with known parameters (Table 7) so that the estimates can be compared with the truth.</li>
+  <li><strong>Portfolio.</strong> Long-only, buy-and-hold: the weights fix how the initial value is split on day 0, and the number of units held then stays constant. No rebalancing, transaction costs or dividends.</li>
+  <li><strong>Time.</strong> One simulation step is one trading day and a year has 252 trading days (configurable). The default horizon is one year.</li>
+  <li><strong>Models.</strong> GBM assumes normally distributed daily log-returns with constant drift, volatility and correlation [1]. The bootstrap assumes that future daily returns are drawn from the observed ones, with days independent of each other [5].</li>
+  <li><strong>Risk measures.</strong> VaR and CVaR are positive amounts of money lost relative to the initial value, read from the empirical distribution of simulated final values.</li>
+  <li><strong>Technical constraints.</strong> Python 3 with NumPy, pandas and matplotlib, plus the standard library (<code>argparse</code>, <code>logging</code>, <code>json</code>, <code>os</code>). Only tools covered in the course slides are used [7]. The application is a command-line program, not a notebook, and every run is seeded so that every number in this report can be reproduced.</li>
+</ul>
+
+<h3>2.2 Main functionalities and expected outputs</h3>
+<p>One run simulates both models on the same settings and produces, for each of them: the mean and median final portfolio value; VaR and CVaR at each confidence level; the probability of a loss; the probability of ending at or above the target and of touching it at least once; and the mean maximum drawdown. The results appear as a console table (Table 8), are saved as <code>outputs/summary.csv</code>, and are drawn in <code>outputs/results.png</code> (Figure 2). Invalid input never produces a Python traceback: the program logs a one-line explanation and exits with code 2.</p>
+
+<h2>3. Development plan</h2>
+
+<h3>3.1 Steps and milestones</h3>
+<p>The short version was written after the full three-stage project and follows the same order of development, compressed into one program. Table 1 lists the steps of that order, the milestone that marks each step as done, and the functions that implement it in this version.</p>
+<div class="tablewrap">
+<table>
+  <tr><th style="width:5%">Step</th><th style="width:36%">Milestone (definition of done)</th><th>Implemented by</th></tr>
+  <tr><td>1</td><td>Prices are read and checked; drift, volatility and covariance are estimated.</td><td><code>load_prices()</code>, <code>estimate()</code> in <code>data.py</code></td></tr>
+  <tr><td>2</td><td>Correlated GBM paths are simulated and valued as a buy-and-hold portfolio.</td><td><code>simulate_gbm()</code>, <code>grow()</code> in <code>simulation.py</code>; valuation in <code>run()</code></td></tr>
+  <tr><td>3</td><td>The risk of the portfolio is measured: VaR, CVaR, probabilities, drawdown.</td><td><code>risk_summary()</code></td></tr>
+  <tr><td>4</td><td>A second, distribution-free model is compared with GBM on the same settings.</td><td><code>simulate_bootstrap()</code></td></tr>
+  <tr><td>5</td><td>Settings come from a JSON file and the command line; errors give a clear message.</td><td><code>load_config()</code>, <code>parse_args()</code>, <code>main()</code></td></tr>
+  <tr><td>6</td><td>Results are printed, saved and plotted.</td><td><code>format_table()</code>, <code>plot()</code></td></tr>
+</table>
+<p class="caption">Table 1. Order of development and the functions that implement each step.</p>
+</div>
+
+<h3>3.2 Rationale for the order of implementation</h3>
+<p>Each step depends only on the previous ones, so the program could be run and checked after every step. Data and estimation come first because every model needs them, and because a wrong drift or volatility would silently distort everything after it. GBM comes before the bootstrap because its results can be checked against a closed formula (Section 6.2): once the portfolio valuation and the risk measures were known to be right for GBM, the bootstrap could reuse them unchanged, so any difference between the two models comes from the model itself. The command-line interface, configuration and output come last because they change how the program is used, not what it computes.</p>
+
+<h2>4. Design and implementation</h2>
+
+<h3>4.1 Architecture overview</h3>
+<p>The program is split by responsibility into three modules (Figure 1). <code>main.py</code> is the only module that knows about files, settings, the console and figures; <code>data.py</code> and <code>simulation.py</code> only receive and return arrays and tables. This keeps the numerical code independent of how the program is used: the same functions could be called from another script without any change.</p>
+<figure>
+<svg viewBox="0 0 640 262" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif" font-size="11" style="width:100%">
+  <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#666"/></marker></defs>
+  <rect x="10" y="102" width="130" height="40" rx="4" fill="#f3f3f3" stroke="#c2c2c2"/>
+  <text x="75" y="120" text-anchor="middle" font-weight="600">config.json</text>
+  <text x="75" y="134" text-anchor="middle" fill="#666" font-size="9.5">settings</text>
+  <rect x="450" y="8" width="180" height="36" rx="4" fill="#f3f3f3" stroke="#c2c2c2"/>
+  <text x="540" y="24" text-anchor="middle" font-weight="600">portfolio_prices.csv</text>
+  <text x="540" y="37" text-anchor="middle" fill="#666" font-size="9.5">historical daily prices</text>
+  <rect x="200" y="62" width="190" height="122" rx="4" fill="#e8f1fc" stroke="#257de0" stroke-width="1.5"/>
+  <text x="295" y="82" text-anchor="middle" font-weight="600" font-size="12">main.py</text>
+  <text x="295" y="100" text-anchor="middle" font-family="Consolas, monospace" font-size="9.5">load_config()  parse_args()</text>
+  <text x="295" y="116" text-anchor="middle" font-family="Consolas, monospace" font-size="9.5">run()  format_table()</text>
+  <text x="295" y="132" text-anchor="middle" font-family="Consolas, monospace" font-size="9.5">plot()  main()</text>
+  <text x="295" y="156" text-anchor="middle" fill="#444" font-size="9.5">settings, CLI, logging, errors,</text>
+  <text x="295" y="170" text-anchor="middle" fill="#444" font-size="9.5">portfolio valuation, output</text>
+  <rect x="450" y="66" width="180" height="58" rx="4" fill="#ffffff" stroke="#666"/>
+  <text x="540" y="86" text-anchor="middle" font-weight="600" font-size="12">data.py</text>
+  <text x="540" y="104" text-anchor="middle" font-family="Consolas, monospace" font-size="9.5">load_prices()</text>
+  <text x="540" y="117" text-anchor="middle" font-family="Consolas, monospace" font-size="9.5">estimate()</text>
+  <rect x="450" y="146" width="180" height="76" rx="4" fill="#ffffff" stroke="#666"/>
+  <text x="540" y="166" text-anchor="middle" font-weight="600" font-size="12">simulation.py</text>
+  <text x="540" y="183" text-anchor="middle" font-family="Consolas, monospace" font-size="9.5">simulate_gbm()</text>
+  <text x="540" y="197" text-anchor="middle" font-family="Consolas, monospace" font-size="9.5">simulate_bootstrap()</text>
+  <text x="540" y="211" text-anchor="middle" font-family="Consolas, monospace" font-size="9.5">grow()  risk_summary()</text>
+  <rect x="200" y="214" width="190" height="40" rx="4" fill="#f3f3f3" stroke="#c2c2c2"/>
+  <text x="295" y="231" text-anchor="middle" font-weight="600">Console table</text>
+  <text x="295" y="246" text-anchor="middle" fill="#666" font-size="9.5">summary.csv · results.png</text>
+  <line x1="140" y1="122" x2="198" y2="122" stroke="#666" stroke-width="1.3" marker-end="url(#arrow)"/>
+  <line x1="540" y1="44" x2="540" y2="64" stroke="#666" stroke-width="1.3" marker-end="url(#arrow)"/>
+  <line x1="392" y1="95" x2="448" y2="95" stroke="#666" stroke-width="1.3" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <text x="420" y="89" text-anchor="middle" fill="#444" font-size="9">prices, μ, Σ</text>
+  <line x1="392" y1="165" x2="448" y2="180" stroke="#666" stroke-width="1.3" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <text x="418" y="160" text-anchor="middle" fill="#444" font-size="9">paths</text>
+  <line x1="295" y1="184" x2="295" y2="212" stroke="#666" stroke-width="1.3" marker-end="url(#arrow)"/>
+</svg>
+</figure>
+<p class="caption">Figure 1. Modules and data flow. <code>main.py</code> (blue) reads the settings, calls <code>data.py</code> for the prices and parameters and <code>simulation.py</code> for the paths and risk measures, and produces the outputs. Double arrows are calls that return a result.</p>
+
+<h3>4.2 Modules and responsibilities</h3>
+<div>
+<table style="break-inside: auto;">
+  <tr><th style="width:15%">Module</th><th style="width:22%">Function</th><th>Responsibility</th></tr>
+  <tr><td rowspan="2"><code>data.py</code></td><td><code>load_prices()</code></td><td>Reads the asset columns of the CSV file, drops incomplete dates, rejects missing columns, text, non-positive prices and too short files.</td></tr>
+  <tr><td><code>estimate()</code></td><td>Computes daily log-returns and the annual drift, volatility and covariance.</td></tr>
+  <tr><td rowspan="4"><code>simulation.py</code></td><td><code>simulate_gbm()</code></td><td>Correlated GBM: draws all shocks at once and correlates them with the Cholesky factor.</td></tr>
+  <tr><td><code>simulate_bootstrap()</code></td><td>Replays randomly chosen historical days, whole rows at a time.</td></tr>
+  <tr><td><code>grow()</code></td><td>Turns daily log-increments into price paths that start at the current prices; shared by both models.</td></tr>
+  <tr><td><code>risk_summary()</code></td><td>Computes every risk measure of a set of portfolio value paths and returns them in table order.</td></tr>
+  <tr><td rowspan="6"><code>main.py</code></td><td><code>load_config()</code></td><td>Reads and checks the JSON settings; resolves file paths relative to the settings file.</td></tr>
+  <tr><td><code>parse_args()</code></td><td>Defines the command-line options (Table 3).</td></tr>
+  <tr><td><code>run()</code></td><td>Chains loading, estimation and both simulations, and values the portfolio along every path.</td></tr>
+  <tr><td><code>format_table()</code></td><td>Formats the results with percentages and thousands separators.</td></tr>
+  <tr><td><code>plot()</code></td><td>Draws the fan chart and the histograms of final values with VaR marked (Figure 2).</td></tr>
+  <tr><td><code>main()</code></td><td>Entry point: logging, settings, error handling and exit code, output files.</td></tr>
+</table>
+<p class="caption">Table 2. Every function of the program and its single responsibility.</p>
+</div>
+<p>Each function does one thing, and the two models share everything except the way they produce daily log-increments: <code>grow()</code> builds the paths for both, and <code>risk_summary()</code> measures both, so the comparison between the models is fair by construction.</p>
+
+<h3>4.3 Key data structures</h3>
+<ul>
+  <li><strong>Prices</strong> are a pandas DataFrame indexed by date, one column per asset, in the order of the portfolio weights. pandas is used where labels matter (columns, dates, the results table).</li>
+  <li><strong>Parameters</strong> are NumPy arrays: drift and volatility have one value per asset, the covariance is an <em>n</em>&nbsp;×&nbsp;<em>n</em> matrix, and the log-returns are a (days&nbsp;×&nbsp;assets) array.</li>
+  <li><strong>Asset paths</strong> are a three-dimensional array of shape (paths, days&nbsp;+&nbsp;1, assets). The first day holds the current prices.</li>
+  <li><strong>Portfolio values</strong> are a two-dimensional array (paths, days&nbsp;+&nbsp;1), obtained in one matrix product of the asset paths with the vector of units held.</li>
+  <li><strong>Settings</strong> are a plain dictionary read from JSON, and <strong>results</strong> a dictionary per model, whose insertion order is the order of the printed table; the two dictionaries become the columns of one DataFrame.</li>
+</ul>
+
+<h3>4.4 Key algorithms</h3>
+<p><strong>Parameter estimation.</strong> Daily log-returns <em>r<sub>t</sub></em> = ln(<em>P<sub>t</sub></em> / <em>P<sub>t−1</sub></em>) are computed from the prices. The annual volatility is their standard deviation times √252, and the annual drift is their mean times 252 plus σ²/2, because under GBM the expected log-return is (μ − σ²/2) per year. The covariance of the log-returns is annualised the same way (<code>estimate()</code>).</p>
+<p><strong>Correlated GBM.</strong> The log-price of each asset moves each day by (μ − σ²/2)Δ<em>t</em> + √Δ<em>t</em>·<em>Z</em>, where the vector <em>Z</em> must have the estimated covariance Σ. The covariance is factorised as Σ = L·Lᵀ (Cholesky), and independent standard normal shocks are multiplied by L, which gives them exactly the covariance Σ [2]. All shocks are drawn in one call and summed along time with a cumulative sum, so there is no loop over days or paths (<code>simulate_gbm()</code>, <code>grow()</code>). The factorisation also validates the input: it fails if the matrix is not positive definite.</p>
+<p><strong>Historical bootstrap.</strong> For every path and every simulated day, a historical day is drawn at random with replacement and its log-returns are reused. Because the whole row of that day is taken, the observed correlation between assets and any fat tails of the data are preserved without being modelled [5]. Its weakness is the opposite of GBM's: it cannot produce a day worse than the worst one observed (<code>simulate_bootstrap()</code>).</p>
+<p><strong>Risk measures.</strong> With <em>V</em><sub>0</sub> the initial value and <em>q</em> the (1 − α) percentile of simulated final values, VaR<sub>α</sub> = <em>V</em><sub>0</sub> − <em>q</em> and CVaR<sub>α</sub> = <em>V</em><sub>0</sub> − mean of the final values ≤ <em>q</em>. Probabilities are shares of scenarios, computed as means of Boolean arrays. The maximum drawdown of a path is its largest fall from a running maximum (<code>np.maximum.accumulate</code>), and the fan chart shows the 5th, 25th, 50th, 75th and 95th percentiles of the portfolio value on every day (<code>risk_summary()</code>, <code>plot()</code>).</p>
+
+<h3>4.5 Robustness, configuration and logging</h3>
+<p>All settings live in one JSON file (Table 4). <code>load_config()</code> rejects negative weights, weights that do not sum to 1 (with a small tolerance for floating-point error), and a non-positive number of paths or horizon; <code>load_prices()</code> rejects a missing asset column, non-numeric values, prices that are zero or negative and files that are too short. Paths in the settings file are read relative to the file's own folder, so the program works from any working directory. <code>main()</code> catches the errors that bad input can raise (<code>OSError</code> for missing files, <code>KeyError</code> for a missing setting, <code>ValueError</code> for invalid values, including the error raised when a covariance matrix is not positive definite), logs a one-line message and returns exit code 2. Progress messages, such as the estimated parameters, go through the <code>logging</code> module, and <code>-v</code> shows debug messages.</p>
+<p>The code follows PEP 8, checked with pycodestyle and pyflakes, which report nothing. Every module and function has a docstring stating what it does, what it raises and, for arrays, the shape it returns. Comments are reserved for the reasons behind lines that are not obvious from the code itself, for example why the drift is corrected by σ²/2, why multiplying by the Cholesky factor correlates the shocks, or why the seed is compared with <code>None</code> (seed 0 is valid).</p>
+
+<h3>4.6 Why functions rather than classes</h3>
+<p>The full project organises the same logic into fifteen classes: a <code>PriceModel</code> parent whose <code>simulate()</code> raises <code>NotImplementedError</code>, subclasses for each model, loaders, a portfolio, risk-metric classes, a pipeline and exception classes. The short version replaces them with twelve functions. This is possible because the program has no long-lived state: every function receives its inputs and returns its outputs, so a class would only group data that is never modified after it is created. The cost is extensibility. Adding a third model to the full project means writing one subclass that the rest of the program already knows how to use; here it means adding a function and editing <code>run()</code>. For a fixed pair of models the functional design is shorter and easier to read from top to bottom; for a growing library of models the class hierarchy is the better design.</p>
+
+<h2>5. User guide</h2>
+
+<h3>5.1 Installation and execution</h3>
+<p>The program needs Python 3 and three packages listed in <code>requirements.txt</code>. From the folder of the program:</p>
+<pre>pip install -r requirements.txt
+python main.py</pre>
+<p>The default run reads <code>config.json</code>, simulates 5,000 paths of one year for both models (about one second, Table 10), prints the results table and writes <code>outputs/summary.csv</code> and <code>outputs/results.png</code>.</p>
+
+<h3>5.2 Command-line options and configuration</h3>
+<div class="tablewrap">
+<table>
+  <tr><th style="width:24%">Option</th><th>Effect</th></tr>
+  <tr><td><code>--config FILE</code></td><td>Use another settings file (default: <code>config.json</code> next to <code>main.py</code>).</td></tr>
+  <tr><td><code>--paths N</code></td><td>Override the number of simulated paths.</td></tr>
+  <tr><td><code>--seed N</code></td><td>Override the random seed.</td></tr>
+  <tr><td><code>--no-plot</code></td><td>Do not draw the figure (faster).</td></tr>
+  <tr><td><code>-v</code>, <code>--verbose</code></td><td>Show debug messages.</td></tr>
+  <tr><td><code>-h</code>, <code>--help</code></td><td>Show the list of options.</td></tr>
+</table>
+<p class="caption">Table 3. Command-line options.</p>
+</div>
+<div class="tablewrap">
+<table>
+  <tr><th style="width:24%">Setting</th><th style="width:22%">Default</th><th>Meaning</th></tr>
+  <tr><td><code>data_file</code></td><td><code>data/portfolio_prices.csv</code></td><td>Price file, relative to the settings file.</td></tr>
+  <tr><td><code>weights</code></td><td>A 0.5, B 0.3, C 0.2</td><td>Asset columns to use and their share of the initial value; must sum to 1.</td></tr>
+  <tr><td><code>initial_value</code></td><td>10,000</td><td>Amount invested on day 0.</td></tr>
+  <tr><td><code>target_value</code></td><td>11,000</td><td>Value whose probability of being reached is reported; <code>null</code> to skip.</td></tr>
+  <tr><td><code>horizon_days</code></td><td>252</td><td>Number of simulated trading days.</td></tr>
+  <tr><td><code>trading_days</code></td><td>252</td><td>Trading days per year, used to annualise.</td></tr>
+  <tr><td><code>n_paths</code></td><td>5,000</td><td>Number of simulated paths per model.</td></tr>
+  <tr><td><code>seed</code></td><td>42</td><td>Random seed; the same seed always gives the same results.</td></tr>
+  <tr><td><code>confidence_levels</code></td><td>[0.95, 0.99]</td><td>Levels at which VaR and CVaR are computed.</td></tr>
+  <tr><td><code>min_rows</code></td><td>30</td><td>Minimum number of dates in the price file.</td></tr>
+  <tr><td><code>output_dir</code></td><td><code>outputs</code></td><td>Folder for <code>summary.csv</code> and <code>results.png</code>.</td></tr>
+</table>
+<p class="caption">Table 4. Settings of <code>config.json</code>.</p>
+</div>
+
+<h3>5.3 Example inputs and outputs</h3>
+<p>The shipped price file was generated with the true parameters of Table 7. With the default settings the program logs the estimated parameters and prints the table reproduced in Table 8; Figure 2 is the figure it saves. An invalid input stops the program with one line, for example weights that sum to 1.4, an asset missing from the price file, or a settings file that does not exist:</p>
+<pre>ERROR weights must be non-negative and sum to 1
+ERROR columns ['ASSET_Z'] not found in ...\data\portfolio_prices.csv
+ERROR [Errno 2] No such file or directory: 'nope.json'</pre>
+<figure>
+<img src="figures/results.png" alt="Fan chart of the GBM portfolio value and histograms of final values for both models">
+</figure>
+<p class="caption">Figure 2. Output of the default run. Left: percentile bands of the simulated portfolio value for the GBM model over one year, with the initial value (dashed) and the target (dotted). Right: distributions of the final value for both models, with the 95% VaR cut-off of each model marked by a dashed line.</p>
+
+<h2>6. Evaluation and discussion</h2>
+
+<h3>6.1 Level of completion</h3>
+<p>All objectives of Section 1.2 are met. Table 5 compares the short version with the full project it condenses: the risk results are identical, and the difference lies in what surrounds them.</p>
+<div class="tablewrap">
+<table>
+  <tr><th style="width:28%">Aspect</th><th style="width:36%">Short version</th><th>Full project (stage V2)</th></tr>
+  <tr><td>Python files, lines of code*</td><td>3 files, 187 lines</td><td>13 files, 927 lines (1,395 with tests)</td></tr>
+  <tr><td>Design</td><td>12 functions</td><td>15 classes with inheritance</td></tr>
+  <tr><td>Models</td><td>GBM and bootstrap, always both</td><td>GBM and bootstrap, selectable</td></tr>
+  <tr><td>Risk measures</td><td colspan="2">Identical: VaR, CVaR, probability of loss, of reaching and of touching the target, mean maximum drawdown</td></tr>
+  <tr><td>Settings validation</td><td>Weights, number of paths, horizon, price file</td><td>Every setting, including unknown keys</td></tr>
+  <tr><td>Outputs</td><td>Table, CSV, one two-panel figure</td><td>Table, CSV, JSON, five figures</td></tr>
+  <tr><td>Tests and experiments</td><td>Checks by hand (Section 6.2)</td><td>74 unit tests, timing and convergence benchmark</td></tr>
+  <tr><td>Development stages</td><td>One program</td><td>Three runnable stages, each adding to the previous one</td></tr>
+</table>
+<p class="caption">Table 5. Short version compared with the full project. *Lines of code exclude blank lines, comments and docstrings.</p>
+</div>
+
+<h3>6.2 Verification</h3>
+<p>This version has no automated test suite; the checks of Table 6 were run by hand on the default settings (5,000 paths, seed 42). The most important check is the first group: two closed-form expected values. For GBM the expected final value is Σ <em>w<sub>i</sub></em>·<em>V</em><sub>0</sub>·e<sup>μ<sub><em>i</em></sub><em>T</em></sup>; for the bootstrap, each asset's expected growth is the historical mean of e<sup><em>r</em></sup> raised to the power 252. The simulated means must be within about two standard errors of these values, the standard error being the standard deviation of the final values (about 2,100) divided by √5,000, roughly 30.</p>
+<div class="tablewrap">
+<table>
+  <tr><th style="width:44%">Check</th><th style="width:36%">Result</th><th>Verdict</th></tr>
+  <tr><td>GBM mean final value vs. exact expected value</td><td>11,202.64 vs. 11,200.74 (0.06 standard errors)</td><td>Pass</td></tr>
+  <tr><td>Bootstrap mean final value vs. exact expected value</td><td>11,241.14 vs. 11,200.49 (1.4 standard errors)</td><td>Pass</td></tr>
+  <tr><td>Same results as the full project, whose stage V2 has 74 unit tests</td><td>All ten rows of Table 8 identical for both models</td><td>Pass</td></tr>
+  <tr><td>CVaR ≥ VaR at every level</td><td>2,323 ≥ 1,793 and 3,025 ≥ 2,628 (GBM); 2,292 ≥ 1,744 and 3,031 ≥ 2,717 (bootstrap)</td><td>Pass</td></tr>
+  <tr><td>P(touch target) ≥ P(final ≥ target)</td><td>72.1% ≥ 48.7% (GBM); 72.9% ≥ 50.5% (bootstrap)</td><td>Pass</td></tr>
+  <tr><td>Same seed gives the same output</td><td>Identical tables over repeated runs</td><td>Pass</td></tr>
+  <tr><td>Invalid inputs give a message and exit code 2</td><td>Weights summing to 1.4, missing asset, missing settings file</td><td>Pass</td></tr>
+  <tr><td>Code style</td><td>pycodestyle and pyflakes report nothing</td><td>Pass</td></tr>
+</table>
+<p class="caption">Table 6. Checks run on the short version.</p>
+</div>
+
+<h3>6.3 Results: GBM versus bootstrap</h3>
+<div class="tablewrap">
+<table>
+  <tr><th>Asset</th><th class="num">True drift</th><th class="num">Estimated drift</th><th class="num">True volatility</th><th class="num">Estimated volatility</th></tr>
+  <tr><td>ASSET_A</td><td class="num">0.080</td><td class="num">0.266</td><td class="num">0.250</td><td class="num">0.2445</td></tr>
+  <tr><td>ASSET_B</td><td class="num">0.050</td><td class="num">−0.058</td><td class="num">0.180</td><td class="num">0.1778</td></tr>
+  <tr><td>ASSET_C</td><td class="num">0.030</td><td class="num">−0.080</td><td class="num">0.120</td><td class="num">0.1220</td></tr>
+</table>
+<p class="caption">Table 7. Parameters used to generate the shipped prices and the program's estimates from 782 daily returns. The estimated correlations are 0.60, 0.28 and 0.40, for true values 0.6, 0.3 and 0.4.</p>
+</div>
+<p>Table 7 shows the first lesson of the project. Three years of data recover volatilities and correlations almost exactly, but not the drifts: the standard error of an estimated drift is σ/√<em>T</em>, about 0.14 for asset A over 3.1 years, and every estimate lies within about 1.6 standard errors of its true value. The simulated outcomes inherit this uncertainty, which the program does not show (Section 6.6).</p>
+<div class="tablewrap">
+<table>
+  <tr><th>Measure</th><th class="num">GBM</th><th class="num">Bootstrap</th></tr>
+  <tr><td>Mean final value</td><td class="num">11,202.64</td><td class="num">11,241.14</td></tr>
+  <tr><td>Median final value</td><td class="num">10,939.11</td><td class="num">11,022.52</td></tr>
+  <tr><td>P(loss)</td><td class="num">29.0%</td><td class="num">28.8%</td></tr>
+  <tr><td>VaR 95%</td><td class="num">1,792.69</td><td class="num">1,743.81</td></tr>
+  <tr><td>CVaR 95%</td><td class="num">2,322.98</td><td class="num">2,291.52</td></tr>
+  <tr><td>VaR 99%</td><td class="num">2,628.43</td><td class="num">2,717.45</td></tr>
+  <tr><td>CVaR 99%</td><td class="num">3,025.22</td><td class="num">3,030.83</td></tr>
+  <tr><td>P(final ≥ target)</td><td class="num">48.7%</td><td class="num">50.5%</td></tr>
+  <tr><td>P(touch target)</td><td class="num">72.1%</td><td class="num">72.9%</td></tr>
+  <tr><td>Mean max drawdown</td><td class="num">15.6%</td><td class="num">15.5%</td></tr>
+</table>
+<p class="caption">Table 8. Results of the default run: 10,000 invested, one year, 5,000 paths per model, seed 42.</p>
+</div>
+<p>On this data the two models agree closely (Table 8, Figure 2): the 95% VaR is about 1,750–1,800, or 18% of the investment, and roughly three scenarios in ten end with a loss. This is expected, because the shipped data were themselves generated by a correlated GBM, so the historical days the bootstrap replays are normal by construction. The two models differ mostly in the far tail: at 99% the bootstrap gives the larger VaR (2,717 against 2,628). The gap between ending above the target (about 49%) and touching it at least once (about 72%) shows why path-based measures matter: a quarter of all scenarios reach 11,000 at some point but fall back below it by the horizon. On real, fat-tailed data the bootstrap would be expected to report a heavier tail than GBM.</p>
+
+<h3>6.4 Convergence and run time</h3>
+<p>A Monte Carlo estimate is itself random. To measure how much, the 95% VaR was computed with five seeds (1 to 5) at three path counts, using only the command-line options (<code>python main.py --paths N --seed S --no-plot</code>). Table 9 shows that the spread shrinks roughly as 1/√<em>n</em>: twenty times more paths divide the spread by about four to six (√20 ≈ 4.5). With the default 5,000 paths, the VaR is known to within about ±50, or 3% of its value; with five seeds per row these spreads are themselves only rough estimates.</p>
+<div class="tablewrap">
+<table>
+  <tr><th>Paths</th><th class="num">GBM mean VaR 95%</th><th class="num">GBM spread (std)</th><th class="num">Bootstrap mean VaR 95%</th><th class="num">Bootstrap spread (std)</th></tr>
+  <tr><td>1,000</td><td class="num">1,744</td><td class="num">80</td><td class="num">1,823</td><td class="num">104</td></tr>
+  <tr><td>5,000</td><td class="num">1,775</td><td class="num">48</td><td class="num">1,770</td><td class="num">30</td></tr>
+  <tr><td>20,000</td><td class="num">1,786</td><td class="num">20</td><td class="num">1,768</td><td class="num">16</td></tr>
+</table>
+<p class="caption">Table 9. 95% VaR over five seeds per path count: mean and standard deviation of the estimates.</p>
+</div>
+<div class="tablewrap">
+<table>
+  <tr><th>Paths per model</th><th class="num">1,000</th><th class="num">5,000</th><th class="num">20,000</th></tr>
+  <tr><td>Run time of a complete run, both models, no figure (best of 3)</td><td class="num">0.25 s</td><td class="num">1.16 s</td><td class="num">4.29 s</td></tr>
+</table>
+<p class="caption">Table 10. Run time of the whole program, including loading, estimation, both simulations, the table and the CSV file.</p>
+</div>
+<p>The run time grows linearly with the number of paths (Table 10): four times more paths take 3.7 times longer. Because every simulation is written with whole-array operations, 20,000 one-year paths of three assets, about 15 million simulated prices per model, take a few seconds; the full project measured NumPy array code at 30 to 40 times faster than the same simulation written with plain Python loops.</p>
+
+<h3>6.5 Difficulties encountered</h3>
+<ul>
+  <li><strong>Keeping the results identical while removing code.</strong> To compare the short version with the tested full project, every random draw had to happen in the same order and with the same array shapes. The single <code>grow()</code> function for both models had to reproduce exactly the first column of current prices that the full project sets explicitly.</li>
+  <li><strong>Array shapes.</strong> The bootstrap indexes a (days × assets) array with a (paths × steps) array of random days, which yields a (paths × steps × assets) array; getting this one line right replaces a loop over paths, steps and assets.</li>
+  <li><strong>Deciding what to cut.</strong> Each feature of the full project was kept only if it changes what the user learns about the portfolio's risk. Model selection, a JSON summary, three of the figures and the benchmark were removed; validation, logging and the clear error messages were kept, because a short program that crashes on a typing mistake is not a usable program.</li>
+  <li><strong>Interpreting the drift.</strong> The estimated drift of asset A is more than three times its true value, although the code is correct (Table 7). Recognising this as estimation noise rather than a bug required computing its standard error.</li>
+</ul>
+
+<h3>6.6 Limitations and possible extensions</h3>
+<p>The models assume constant volatility and correlation, while real markets show volatility clustering and correlations that rise in crises; the bootstrap keeps the observed distribution but treats days as independent and cannot produce a day worse than the worst one observed. The portfolio is buy-and-hold without costs, and the simulated paths use the estimated drift as if it were known, although Table 7 shows how uncertain it is. Specific to this version, there is no automated test suite, only some of the settings are validated, and adding a model means editing <code>run()</code>. Natural extensions are:</p>
+<ul>
+  <li>a small <code>unittest</code> suite repeating the checks of Table 6 automatically;</li>
+  <li>a Student-t model, or a block bootstrap that resamples runs of consecutive days to keep volatility clustering;</li>
+  <li>loading real prices, to compare GBM and the bootstrap on fat-tailed data;</li>
+  <li>periodic rebalancing and stress scenarios applied to the start prices;</li>
+  <li>a back-test comparing past VaR estimates with the losses that actually followed.</li>
+</ul>
+
+<h2>7. Conclusion</h2>
+<p>The short version of RiskPaths shows that the complete risk analysis of the project fits in three files and fewer than two hundred lines of code: it estimates the parameters of a three-asset portfolio, simulates it with two different models, and reports VaR, CVaR, loss and target probabilities and drawdowns, with exactly the same numbers as the full, tested project. Its results agree with the exact expected values, and invalid input produces a clear message rather than a crash.</p>
+<p><strong>Technical learnings.</strong> Thinking in whole arrays rather than loops is what makes a short program possible: one matrix product values every path on every day, and one indexing operation replays thousands of historical days. Separating the numerical functions from the input and output code kept each function small and independent of how the program is used.</p>
+<p><strong>Methodological learnings.</strong> Writing the short version made the cost of every feature of the full project visible. The class hierarchy, the tests and the staged development roughly quintuple the code, but they are what make the full project easy to extend and safe to change; a condensed program is easier to read, while a structured one is easier to grow. Checking results against theory before trusting them, as with the drift estimates, remained the most valuable habit of the project.</p>
+
+<h2>References</h2>
+<ol style="list-style: none; padding-left: 0; font-size: 9.5pt;">
+  <li>[1] J. C. Hull, <em>Options, Futures, and Other Derivatives</em>, Pearson — geometric Brownian motion and the log-normal distribution of prices.</li>
+  <li>[2] P. Glasserman, <em>Monte Carlo Methods in Financial Engineering</em>, Springer, 2003 — simulation of correlated paths with the Cholesky factorisation, convergence of Monte Carlo estimators.</li>
+  <li>[3] P. Jorion, <em>Value at Risk: The New Benchmark for Managing Financial Risk</em>, McGraw-Hill — VaR, historical simulation and back-testing.</li>
+  <li>[4] C. Acerbi and D. Tasche, "On the coherence of Expected Shortfall", <em>Journal of Banking &amp; Finance</em>, 26(7), 2002 — Expected Shortfall (CVaR).</li>
+  <li>[5] B. Efron and R. Tibshirani, <em>An Introduction to the Bootstrap</em>, Chapman &amp; Hall, 1993.</li>
+  <li>[6] NumPy, pandas, matplotlib and Python standard library documentation (numpy.org, pandas.pydata.org, matplotlib.org, docs.python.org).</li>
+  <li>[7] Course slides, Introduction to Python, M1 (sessions 1–8).</li>
+</ol>
+
+</body>
+</html>

@@ -1,0 +1,13 @@
+{
+  "data_file": "data/portfolio_prices.csv",
+  "weights": {"ASSET_A": 0.5, "ASSET_B": 0.3, "ASSET_C": 0.2},
+  "initial_value": 10000.0,
+  "target_value": 11000.0,
+  "horizon_days": 252,
+  "trading_days": 252,
+  "n_paths": 5000,
+  "seed": 42,
+  "confidence_levels": [0.95, 0.99],
+  "min_rows": 30,
+  "output_dir": "outputs"
+}
